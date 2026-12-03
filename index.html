@@ -77,7 +77,7 @@ dialog .row{justify-content:flex-end;margin-top:16px}
 <dialog id="dlg"></dialog>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js";
-import {getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signOut} from "https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js";
+import {getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signOut,multiFactor,TotpMultiFactorGenerator,getMultiFactorResolver} from "https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js";
 import {getFirestore,doc,setDoc,onSnapshot,collection,addDoc,query,orderBy,serverTimestamp,getDoc,updateDoc,collectionGroup,where} from "https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js";
 
 const CFG={apiKey:"AIzaSyAJioajokVOh_a0DH9vldeCAz2jzTTzMG8",authDomain:"kaulto-investor-dashboard.firebaseapp.com",projectId:"kaulto-investor-dashboard",storageBucket:"kaulto-investor-dashboard.firebasestorage.app",messagingSenderId:"502424779951",appId:"1:502424779951:web:8cfe3de97dcfcc2614685a"};
@@ -190,28 +190,29 @@ function render(){
   const letter=S.docs.find(d=>d.type==='Letter');
   let body='';
   if(v==='overview')body=`
-    <h1>${esc(S.name?S.name+'’s investment':'Your investment')}</h1>
+    <h1>Account value</h1>
     <div class="big-n">${money(c.value)}</div>${c.pd?`<div class="mut">${money(c.pd)} investment pending</div>`:''}
     <div id="tip" class="${cls(c.delta)}">${c.pts.length>1?sgn(c.delta)+' ('+pct(c.pc)+') in this period':'<span class="mut">No performance yet</span>'}</div>
-    <div class="row" style="margin-top:16px"><button class="btn dark" data-d="deposit">Invest</button><button class="btn" data-d="withdrawal">Redeem</button></div>
+    <div class="row" style="margin-top:16px"><button class="btn dark" data-d="deposit">Invest</button></div>
     ${S.tx.length?'':`<div class="card"><h2>Getting started</h2><div class="steps"><div><i>1</i><span><b>Tap Invest</b><br><span class="mut">Choose how much you’d like to put in.</span></span></div><div><i>2</i><span><b>Send the bank transfer</b><br><span class="mut">We show you the details and your payment reference.</span></span></div><div><i>3</i><span><b>We confirm it</b><br><span class="mut">Your balance and performance appear once the money arrives.</span></span></div></div></div>`}
     <div class="card">${chart(c.pts)}<div class="ranges">${Object.keys(DAYS).map(r=>`<button data-r="${r}" aria-pressed="${S.range===r}">${r}</button>`).join('')}</div></div>
     <div class="card stats"><div><span class="mut">Total return</span><b class="${cls(c.ret)}">${sgn(c.ret)}</b><span class="mut ${cls(c.ret)}">${pct(c.retPc)}</span></div><div><span class="mut">Money paid in</span><b>${money(c.invested)}</b></div><div><span class="mut">Available to redeem</span><b>${money(c.avail)}</b></div><div><span class="mut">Fund since launch</span><b class="${cls(fp)}">${fp==null?'–':pct(fp)}</b></div></div>
     ${letter?`<div class="card"><h2>Latest from Kaulto</h2>${docList([letter])}</div>`:''}
     <div class="card"><h2>Recent activity</h2>${txList(3)}<button class="link" data-v="money">See all</button></div>`;
   else if(v==='perf')body=perfView();
-  else if(v==='money')body=`<h1>Money</h1><div class="card"><span class="mut">Available to redeem</span><b style="display:block;font-size:26px;letter-spacing:-.02em">${money(c.avail)}</b><div class="row" style="margin-top:14px"><button class="btn dark" data-d="deposit">Invest</button><button class="btn" data-d="withdrawal">Redeem</button></div><p class="mut" style="margin-bottom:0">Dealing ${esc(FUND.dealing.toLowerCase())} · redemptions need ${esc(FUND.notice)} notice.</p></div><div class="card"><h2>Pending</h2>${txList(0,t=>t.status==='pending')}</div><div class="card"><h2>History</h2>${txList()}<div class="row" style="margin-top:12px"><button class="btn" id="csv">Download CSV</button><button class="btn" id="prt">Print statement</button></div></div>`;
+  else if(v==='money')body=`<h1>Money</h1><div class="card"><span class="mut">Available to redeem</span><b style="display:block;font-size:26px;letter-spacing:-.02em">${money(c.avail)}</b><div class="row" style="margin-top:14px"><button class="btn dark" data-d="deposit">Invest</button></div></div><div class="card"><h2>Pending</h2>${txList(0,t=>t.status==='pending')}</div><div class="card"><h2>History</h2>${txList()}<div class="row" style="margin-top:12px"><button class="btn" id="csv">Download CSV</button><button class="btn" id="prt">Print statement</button></div></div><div class="card"><h2>Redeem</h2><p class="mut">Redemptions are paid on a dealing day (${esc(FUND.dealing.toLowerCase())}) with ${esc(FUND.notice)} notice, and Kaulto must confirm each one.</p><button class="link" data-d="withdrawal" style="padding:0">Request a redemption</button></div>`;
   else if(v==='docs')body=`<h1>Documents</h1>`+DOCT.map(([t,l])=>`<div class="card"><h2>${l}</h2>${docList(S.docs.filter(d=>d.type===t))}</div>`).join('')+`<p class="mut" style="margin-top:16px">Questions? Contact <a href="mailto:${esc(FUND.contact)}">${esc(FUND.contact)}</a>.</p>`;
   else if(v==='admin')body=adminView();
-  else body=`<h1>Account</h1><form class="card" id="sf"><label>Name<input name="name" value="${esc(S.name)}" autocomplete="name"></label><label>Currency<select name="currency">${['GBP','USD','EUR'].map(x=>`<option ${S.set.currency===x?'selected':''}>${x}</option>`).join('')}</select></label><label>Default chart range<select name="range">${Object.keys(DAYS).map(x=>`<option ${S.set.range===x?'selected':''}>${x}</option>`).join('')}</select></label><label>Bank account for redemptions<input name="payout" value="${esc(S.set.payout||'')}" placeholder="Account name, sort code, account number"></label><label><input type="checkbox" name="hide" ${S.set.hide?'checked':''}>Hide balances</label><p class="mut" id="sv">Changes save automatically. Signed in as ${esc(S.user.email)}.</p></form>`;
-  app.innerHTML=`<div class="wrap"><header class="top"><span class="logo">K</span><b class="wm">Kaulto</b><nav>${nav}</nav><button class="link" id="so">Sign out</button></header>${body}<p class="disc">${esc(FUND.disc)}</p></div>`;
+  else body=`<h1>Account</h1><form class="card" id="sf"><label>Name<input name="name" value="${esc(S.name)}" autocomplete="name"></label><label>Currency<select name="currency">${['GBP','USD','EUR'].map(x=>`<option ${S.set.currency===x?'selected':''}>${x}</option>`).join('')}</select></label><label>Default chart range<select name="range">${Object.keys(DAYS).map(x=>`<option ${S.set.range===x?'selected':''}>${x}</option>`).join('')}</select></label><label>Bank account for redemptions<input name="payout" value="${esc(S.set.payout||'')}" placeholder="Account name, sort code, account number"></label><label><input type="checkbox" name="hide" ${S.set.hide?'checked':''}>Hide balances</label><p class="mut" id="sv">Changes save automatically. Signed in as ${esc(S.user.email)}.</p></form>${secCard()}<div class="card"><h2>Sign out</h2><p class="mut">Sign out of Kaulto on this device.</p><button class="btn" id="so">Sign out</button></div>`;
+  app.innerHTML=`<div class="wrap"><header class="top"><span class="logo">K</span><b class="wm">Kaulto</b><nav>${nav}</nav></header>${body}<p class="disc">${esc(FUND.disc)}</p></div>`;
   app.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{S.view=b.dataset.v;render();scrollTo(0,0)});
   app.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{S.range=b.dataset.r;setDoc(doc(db,'users',S.user.uid),{settings:{...S.set,range:S.range}},{merge:true});render()});
   app.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>openDlg(b.dataset.d));
-  $('#so').onclick=()=>signOut(auth);
+  if(v==='account')$('#so').onclick=()=>signOut(auth);
   if(v==='overview')hover(c.pts);
   if(v==='money'){$('#csv').onclick=csv;$('#prt').onclick=()=>print()}
   if(v==='admin')bindAdmin();
+  if(v==='account')$('#mfa').onclick=mfaToggle;
   const sf=$('#sf');if(sf)sf.onchange=async()=>{const f=new FormData(sf);
     await setDoc(doc(db,'users',S.user.uid),{name:f.get('name').trim(),settings:{currency:f.get('currency'),range:f.get('range'),hide:!!f.get('hide'),payout:f.get('payout').trim()}},{merge:true});
     const sv=$('#sv');if(sv)sv.textContent='Saved.'};
@@ -219,7 +220,35 @@ function render(){
 
 function authView(){
   app.innerHTML=`<main class="auth"><span class="logo big">K</span><h1>Kaulto investor portal</h1><p class="mut">Sign in with Google to see your investment, fund performance and documents.</p><p class="err" role="alert">${S.err}</p><button class="btn dark" id="g">Continue with Google</button></main>`;
-  $('#g').onclick=async()=>{try{await signInWithPopup(auth,new GoogleAuthProvider())}catch(x){S.err=['auth/popup-closed-by-user','auth/cancelled-popup-request'].includes(x.code)?'':'Google sign-in did not complete. Check that pop-ups are allowed and try again.';authView()}};
+  $('#g').onclick=async()=>{try{await signInWithPopup(auth,new GoogleAuthProvider())}catch(x){if(x.code==='auth/multi-factor-auth-required')return mfaView(getMultiFactorResolver(auth,x));S.err=['auth/popup-closed-by-user','auth/cancelled-popup-request'].includes(x.code)?'':'Google sign-in did not complete. Check that pop-ups are allowed and try again.';authView()}};
+}
+
+// Optional two-step verification (TOTP authenticator app) via Firebase MFA
+const mfaOn=()=>multiFactor(S.user).enrolledFactors.length>0;
+const mfaMsg=e=>e.code==='auth/requires-recent-login'?'For your security, sign out, sign in again, then try again.':e.code==='auth/invalid-verification-code'?'That code didn’t match. Check the latest code and try again.':['auth/operation-not-allowed','auth/unsupported-first-factor'].includes(e.code)?'Two-step verification isn’t switched on for this project yet.':'Something went wrong. Please try again.';
+const dlgMsg=t=>{dlg.innerHTML=`<div><h2>Two-step verification</h2><p>${esc(t)}</p><div class="row"><button class="btn dark" id="cx">OK</button></div></div>`;$('#cx').onclick=()=>dlg.close();if(!dlg.open)dlg.showModal()};
+function secCard(){const on=mfaOn();return`<div class="card"><h2>Two-step verification</h2><p class="mut">${on?'On. You’ll enter a 6-digit code from your authenticator app each time you sign in.':'Off. Optional: add an extra step at sign-in with a 6-digit code from an authenticator app such as Google Authenticator.'}</p><button class="btn ${on?'':'dark'}" id="mfa">${on?'Turn off':'Turn on'}</button></div>`}
+async function mfaToggle(){
+  const u=auth.currentUser;
+  if(mfaOn()){
+    dlg.innerHTML=`<div><h2>Turn off two-step verification?</h2><p class="mut">Your account will be protected by Google sign-in only.</p><p class="err" role="alert"></p><div class="row"><button class="btn" id="cx">Cancel</button><button class="btn dark" id="ok">Turn off</button></div></div>`;
+    $('#cx').onclick=()=>dlg.close();
+    $('#ok').onclick=async()=>{try{await multiFactor(u).unenroll(multiFactor(u).enrolledFactors[0]);dlg.close();render()}catch(e){dlg.querySelector('.err').textContent=mfaMsg(e)}};
+    return dlg.showModal();
+  }
+  try{
+    const sec=await TotpMultiFactorGenerator.generateSecret(await multiFactor(u).getSession()),uri=sec.generateQrCodeUrl(u.email,'Kaulto');
+    dlg.innerHTML=`<form id="mf"><h2>Turn on two-step verification</h2><div class="steps"><div><i>1</i><span>Add Kaulto to your authenticator app.<br><a href="${esc(uri)}">Open in authenticator app</a> or enter this key:</span></div></div><div class="tx"><b style="word-break:break-all">${esc(sec.secretKey)}</b><button type="button" class="link" id="cp">Copy</button></div><div class="steps"><div><i>2</i><span>Enter the 6-digit code it shows.</span></div></div><input name="c" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required><p class="err" role="alert"></p><div class="row"><button type="button" class="btn" id="cx">Cancel</button><button class="btn dark">Turn on</button></div></form>`;
+    $('#cx').onclick=()=>dlg.close();
+    $('#cp').onclick=()=>{navigator.clipboard?.writeText(sec.secretKey);$('#cp').textContent='Copied'};
+    $('#mf').onsubmit=async e=>{e.preventDefault();try{await multiFactor(u).enroll(TotpMultiFactorGenerator.assertionForEnrollment(sec,new FormData(e.target).get('c').trim()),'Authenticator app');dlg.close();render()}catch(x){dlg.querySelector('.err').textContent=mfaMsg(x)}};
+    dlg.showModal();
+  }catch(e){dlgMsg(mfaMsg(e))}
+}
+function mfaView(r){
+  app.innerHTML=`<main class="auth"><span class="logo big">K</span><h1>Enter your code</h1><p class="mut">Open your authenticator app and enter the 6-digit code for Kaulto.</p><form id="mv"><input name="c" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required autofocus><p class="err" role="alert"></p><button class="btn dark">Verify</button></form><button class="btn" id="bk">Back</button></main>`;
+  $('#bk').onclick=authView;
+  $('#mv').onsubmit=async e=>{e.preventDefault();const h=r.hints.find(h=>h.factorId===TotpMultiFactorGenerator.FACTOR_ID);try{await r.resolveSignIn(TotpMultiFactorGenerator.assertionForSignIn(h.uid,new FormData(e.target).get('c').trim()))}catch(x){app.querySelector('.err').textContent=mfaMsg(x)}};
 }
 
 function csv(){const r=['Date,Type,Amount,Status',...S.tx.map(t=>[(t.createdAt?.toDate?.()??new Date()).toISOString().slice(0,10),t.type==='deposit'?'investment':'redemption',t.amount,t.status].join(','))].join('\n'),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([r],{type:'text/csv'}));a.download='kaulto-activity.csv';a.click()}
@@ -260,7 +289,7 @@ function openDlg(type){
       step2()};
   };
   const step2=()=>{
-    dlg.innerHTML=`<form id="mf"><h2>Review ${dep?'investment':'redemption'}</h2><div class="big-n" style="font-size:34px">${fmt(a)}</div>${det()}<p class="mut">${dep?'Make the bank transfer using this reference. Your balance updates once Kaulto confirms it arrived.':`Redemptions are paid at the next dealing day (${esc(FUND.dealing.toLowerCase())}, ${esc(FUND.notice)} notice). Kaulto confirms before it leaves your balance.`}</p><p class="err" role="alert"></p><div class="row"><button type="button" class="btn" id="bk">Back</button><button class="btn dark">${W} ${fmt(a)}</button></div></form>`;wire();$('#bk').onclick=step1;
+    dlg.innerHTML=`<form id="mf"><h2>Review ${dep?'investment':'redemption'}</h2><div class="big-n" style="font-size:34px">${fmt(a)}</div>${det()}<p class="mut">${dep?'Make the bank transfer using this reference. Your balance updates once Kaulto confirms it arrived.':`Redemptions are paid at the next dealing day (${esc(FUND.dealing.toLowerCase())}, ${esc(FUND.notice)} notice). Kaulto confirms before it leaves your balance.`}</p>${dep?'':'<label><input type="checkbox" required>I understand this is a request. It is paid on the next dealing day after the notice period, and Kaulto must confirm it.</label>'}<p class="err" role="alert"></p><div class="row"><button type="button" class="btn" id="bk">Back</button><button class="btn dark">${W} ${fmt(a)}</button></div></form>`;wire();$('#bk').onclick=step1;
     $('#mf').onsubmit=async e=>{e.preventDefault();
       try{await addDoc(collection(db,'users',S.user.uid,'transactions'),{type,amount:a,status:'pending',createdAt:serverTimestamp(),name:S.name,email:S.user.email});step3()}
       catch{dlg.querySelector('.err').textContent='That didn’t go through. Check your connection and try again.'}};
