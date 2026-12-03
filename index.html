@@ -19,13 +19,18 @@ button,input,select{font:inherit;color:inherit}
 .wrap{max-width:960px;margin:0 auto;padding:0 20px 40px}
 .top{display:flex;align-items:center;gap:24px;padding:18px 0}
 .wm{font-size:18px;letter-spacing:-.02em;margin-left:-12px}
-.top nav{display:flex;gap:4px;flex:1}
-.top nav button{border:0;background:none;padding:8px 14px;border-radius:999px;cursor:pointer;color:var(--mut);font-weight:600}
+.top nav{display:flex;gap:6px;flex:1;justify-content:flex-end}
+.top nav button{border:0;background:none;width:42px;height:42px;padding:0;border-radius:999px;cursor:pointer;color:var(--mut);display:grid;place-items:center;position:relative}
+.top nav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .top nav button[aria-current=page]{background:#000;color:#fff}
+.top nav button::after{content:attr(data-tip);position:absolute;top:calc(100% + 8px);left:50%;transform:translateX(-50%);background:#000;color:#fff;font-size:12px;font-weight:600;padding:4px 10px;border-radius:8px;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .12s;z-index:6}
+.top nav button:focus-visible::after{opacity:1}
+@media(hover:hover){.top nav button:hover::after{opacity:1}.top nav button:not([aria-current]):hover{color:#000;background:rgba(0,0,0,.06)}}
 @media(max-width:700px){
-.wrap{padding-bottom:100px}.wm{display:none}#so{margin-left:auto}
+.wrap{padding-bottom:100px}.wm{display:none}
 .top nav{position:fixed;left:0;right:0;bottom:0;z-index:5;background:#fff;border-top:1px solid var(--line);justify-content:space-around;gap:0;padding:6px 4px calc(6px + env(safe-area-inset-bottom,0px))}
-.top nav button{padding:8px 4px;font-size:11px;border-radius:12px;flex:1}}
+.top nav button{flex:0 0 52px;height:44px;border-radius:14px}
+.top nav button::after{top:auto;bottom:calc(100% + 8px)}}
 .link{border:0;background:none;cursor:pointer;color:var(--mut);text-decoration:underline;padding:4px}
 .mut{color:var(--mut);font-size:13px}
 h1{font-size:15px;font-weight:600;color:var(--mut);margin:24px 0 0}
@@ -86,6 +91,7 @@ const CFG={apiKey:"AIzaSyAJioajokVOh_a0DH9vldeCAz2jzTTzMG8",authDomain:"kaulto-i
 const FUND={strategy:'Equity long/short',dealing:'Monthly',notice:'30 days',min:'£1,000',contact:'investors@kaulto.com',
 disc:'Past performance is not a guide to future returns. The value of an investment can fall as well as rise and you may get back less than you invested. Figures are shown net of fees unless stated. This portal is for existing and approved investors only and is not an offer to the public.'};
 const DOCT=[['Letter','Investor letters'],['Statement','Statements'],['Tax','Tax documents'],['Legal','Fund documents']];
+const ICON={overview:'<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>',perf:'<path d="M4 4v16h16"/><path d="M7 15l4-4 3 3 5-6"/>',money:'<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/><path d="M15 15h3"/>',docs:'<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 13h6M9 17h6"/>',account:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/>',admin:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>'};
 const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
 const $=s=>document.querySelector(s),app=$('#app'),dlg=$('#dlg');
@@ -186,7 +192,7 @@ function render(){
   if(S.denied)return deniedView();
   const c=calc(),v=S.view,n=S.nav,fp=n.length>1?(n.at(-1).nav/n[0].nav-1)*100:null;
   const tabs=[['overview','Overview'],['perf','Performance'],['money','Money'],['docs','Documents'],['account','Account'],...(S.admin?[['admin','Admin']]:[])];
-  const nav=tabs.map(([k,l])=>`<button data-v="${k}" ${v===k?'aria-current="page"':''}>${l}</button>`).join('');
+  const nav=tabs.map(([k,l])=>`<button data-v="${k}" data-tip="${l}" aria-label="${l}" ${v===k?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg></button>`).join('');
   const letter=S.docs.find(d=>d.type==='Letter');
   let body='';
   if(v==='overview')body=`
