@@ -30,6 +30,13 @@ button{cursor:pointer}
 .wrap{max-width:760px;margin:0 auto;padding:0 20px 48px}
 .top{display:flex;align-items:center;gap:12px;padding:18px 0 4px}
 .wm{font-size:18px;letter-spacing:-.02em}
+.sw{display:flex;align-items:center;gap:12px;border:0;background:none;padding:0 6px 0 0;border-radius:12px}
+.sw svg{width:18px;height:18px;color:var(--mut);margin-left:-6px}
+.c{text-align:center}
+.ag{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
+.ac{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:2px solid transparent;background:var(--bg);border-radius:18px;padding:16px;min-height:112px}
+.ac[aria-pressed=true]{border-color:var(--ink)}
+.ac b{font-size:16px}.ac .v{margin-top:auto;padding-top:10px;font-weight:600}
 .top nav{display:flex;gap:6px;flex:1;justify-content:flex-end}
 .top nav button{border:0;background:none;padding:0;color:var(--mut);position:relative;border-radius:999px}
 .top nav .ic{display:grid;place-items:center;width:42px;height:42px;border-radius:999px}
@@ -135,6 +142,14 @@ label:first-child{margin-top:0}
 input,select{display:block;width:100%;margin-top:6px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-size:16px;font-weight:400}
 input[type=number]{-moz-appearance:textfield;appearance:textfield}input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 input[type=checkbox]{width:18px;height:18px;display:inline;margin:0 8px 0 0;vertical-align:-3px;accent-color:var(--ink)}
+fieldset{border:0;padding:0;margin:16px 0 0;min-width:0}
+legend{font-weight:600;font-size:13px;padding:0;margin-bottom:8px}
+.pills{display:flex;flex-wrap:wrap;gap:8px}
+.pill{margin:0;position:relative}
+.pill input{position:absolute;opacity:0;width:1px;height:1px;margin:0;padding:0;border:0}
+.pill span{display:block;border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:13px;font-weight:600;color:var(--mut);cursor:pointer}
+.pill input:checked+span{background:var(--inv);color:var(--oninv);border-color:var(--inv)}
+.pill input:focus-visible+span{outline:2px solid var(--ink);outline-offset:2px}
 .disc{font-size:11px;color:var(--mut);margin:28px 0 0}
 .auth{max-width:340px;margin:22vh auto 0;padding:0 20px;text-align:center}
 .auth h1{font-size:24px;color:var(--ink);margin:18px 0 0;font-weight:700;letter-spacing:-.02em}
@@ -144,7 +159,7 @@ input[type=checkbox]{width:18px;height:18px;display:inline;margin:0 8px 0 0;vert
 .pulse{animation:sh .9s ease-in-out infinite alternate}
 .sk i{display:block;background:var(--soft);border-radius:8px;animation:sh .9s ease-in-out infinite alternate}
 @keyframes sh{to{opacity:.45}}
-dialog{border:0;border-radius:24px;padding:0;width:min(400px,92vw);background:var(--card);color:var(--ink)}
+dialog{border:0;border-radius:24px;padding:0;width:min(400px,92vw);max-height:92dvh;overflow:auto;background:var(--card);color:var(--ink)}
 dialog>*{padding:24px}
 dialog::backdrop{background:rgba(0,0,0,.5)}
 dialog h2{font-size:18px;margin-bottom:8px}
@@ -179,8 +194,18 @@ import {getFirestore,doc,setDoc,onSnapshot,collection,addDoc,query,orderBy,serve
 const CFG={apiKey:"AIzaSyAJioajokVOh_a0DH9vldeCAz2jzTTzMG8",authDomain:"kaulto-investor-dashboard.firebaseapp.com",projectId:"kaulto-investor-dashboard",storageBucket:"kaulto-investor-dashboard.firebasestorage.app",messagingSenderId:"502424779951",appId:"1:502424779951:web:8cfe3de97dcfcc2614685a"};
 
 // EDIT ME: fund details shown across the portal.
-const FUND={currency:'GBP',strategy:'Equity long/short',dealing:'Monthly',notice:'30 days',min:'£1,000',benchmark:'FTSE All-Share',contact:'investors@kaulto.com',
-disc:'Capital at risk. Past performance is not a guide to future returns.'};
+const FUND={currency:'GBP',contact:'investors@kaulto.com',disc:'Capital at risk. Past performance is not a guide to future returns.'};
+// EDIT ME: one entry per account an investor can hold. The first is the default (existing prices and transactions belong to it).
+// prefs: what investors may tailor. t is 'multi' (pick any), 'one' (pick one, last option = no preference) or 'text'.
+const STRATS=[
+{id:'equities',name:'Equities',about:'Public equities',dealing:'Monthly',notice:'30 days',min:'£1,000',benchmark:'FTSE All-Share',prefs:[
+  {k:'avoid',t:'multi',label:'Avoid industries',opts:['Tobacco','Weapons','Gambling','Fossil fuels','Alcohol','Adult entertainment']},
+  {k:'names',t:'text',label:'Avoid companies',ph:'Names or tickers'},
+  {k:'max',t:'one',label:'Most in one company',opts:['5%','10%','15%','No limit']}]},
+{id:'fixed',name:'Fixed income',about:'Loans and credit',dealing:'Quarterly',notice:'90 days',min:'£5,000',benchmark:'',prefs:[
+  {k:'avoid',t:'multi',label:'Avoid lending to',opts:['Property development','Consumer credit','Gambling','Weapons','Fossil fuels']},
+  {k:'max',t:'one',label:'Most with one borrower',opts:['5%','10%','20%','No limit']},
+  {k:'term',t:'one',label:'Longest loan term',opts:['1 year','3 years','5 years','No limit']}]}];
 const OPEN=true; // true: any Google account can sign up. false: only emails approved in Admin.
 
 const DOCT=[['Letter','Letters'],['Statement','Statements'],['Tax','Tax'],['Legal','Fund']];
@@ -188,7 +213,7 @@ const TERMS={nav:'NAV is the price of one unit of the fund.',deal:'Investments a
 const RNG={'1W':'past week','1M':'past month','3M':'past 3 months','1Y':'past year','ALL':'all time'};
 const LBL={pending:'Pending',completed:'Done',rejected:'Declined'};
 const ICON={overview:'<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>',perf:'<path d="M4 4v16h16"/><path d="M7 15l4-4 3 3 5-6"/>',money:'<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/><path d="M15 15h3"/>',docs:'<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 13h6M9 17h6"/>',account:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/>',admin:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
-eye:'<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',eyeoff:'<path d="M3 3l18 18"/><path d="M10.6 5.1A10.6 10.6 0 0112 5c6.4 0 10 7 10 7a17 17 0 01-3.2 4.100M6.6 6.600A16.8 16.8 0 002 12s3.6 7 10 7a9.7 9.7 0 004.2-.900"/><path d="M9.9 9.900a3 3 0 004.2 4.2"/>',out:'<path d="M8 16L16 8"/><path d="M9 8h7v7"/>',check:'<path d="M5 12.5l4.5 4.500L19 7.5"/>'};
+eye:'<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',eyeoff:'<path d="M3 3l18 18"/><path d="M10.6 5.1A10.6 10.6 0 0112 5c6.4 0 10 7 10 7a17 17 0 01-3.2 4.100M6.6 6.600A16.8 16.8 0 002 12s3.6 7 10 7a9.7 9.7 0 004.2-.900"/><path d="M9.9 9.900a3 3 0 004.2 4.2"/>',down:'<path d="M6 9l6 6 6-6"/>',out:'<path d="M8 16L16 8"/><path d="M9 8h7v7"/>',check:'<path d="M5 12.5l4.5 4.500L19 7.5"/>'};
 const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const DAYS={'1W':7,'1M':30,'3M':91,'1Y':365,'ALL':1e9};
 const DEF={range:'1Y',hide:false,theme:'auto'};
@@ -197,7 +222,11 @@ const $=s=>document.querySelector(s),app=$('#app'),dlg=$('#dlg'),hint=$('#hint')
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const svg=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
 const safe=u=>/^https?:\/\//i.test(u||'')?u:'#';
-const blank=()=>({user:null,name:'',set:{...DEF},tx:[],nav:[],docs:[],range:'1Y',ranged:false,view:'overview',dt:'',err:'',fail:false,admin:false,denied:false,pend:[],bank:'',ld:new Set(),exp:new Set()});
+const strat=id=>STRATS.find(x=>x.id===id)||STRATS[0];
+const sidOf=t=>STRATS.some(x=>x.id===t.strategy)?t.strategy:STRATS[0].id;
+const NV=(id=S.acc)=>S.navs[id]||[];
+const TX=(id=S.acc)=>S.tx.filter(t=>sidOf(t)===id);
+const blank=()=>({user:null,name:'',set:{...DEF},tx:[],navs:{},docs:[],acc:STRATS[0].id,prefs:{},preq:[],perr:false,range:'1Y',ranged:false,view:'overview',dt:'',err:'',fail:false,admin:false,denied:false,pend:[],bank:'',ld:new Set(),exp:new Set()});
 let S={...blank(),boot:true},subs=[];
 const nf=new Intl.NumberFormat('en-GB',{style:'currency',currency:FUND.currency}),nc=new Intl.NumberFormat('en-GB',{style:'currency',currency:FUND.currency,notation:'compact',maximumFractionDigits:1});
 const fmt=n=>nf.format(n);
@@ -241,24 +270,25 @@ onAuthStateChanged(auth,async u=>{
     if(!OPEN){try{if(!(await getDoc(doc(db,'allowed',(u.email||'').toLowerCase()))).exists()){S.denied=true;return render()}}catch{S.denied=true;return render()}}
     try{S.admin=(await getDoc(doc(db,'admins',u.uid))).exists()}catch{}
     const ud=doc(db,'users',u.uid),got=k=>{S.ld.add(k);render()},bad=k=>()=>{S.fail=true;got(k)};
-    subs.push(onSnapshot(ud,s=>{const d=s.data();if(d){S.name=d.name||'';S.set={...DEF,...d.settings};theme(S.set.theme);if(!S.ranged){S.range=DAYS[S.set.range]?S.set.range:'1Y';S.ranged=true}}else if(!s.metadata.fromCache)setDoc(ud,{name:u.displayName||'',settings:DEF,createdAt:serverTimestamp()});got('u')},bad('u')));
+    subs.push(onSnapshot(ud,s=>{const d=s.data();if(d){S.name=d.name||'';S.prefs=d.prefs||{};S.set={...DEF,...d.settings};theme(S.set.theme);if(!S.ranged){S.range=DAYS[S.set.range]?S.set.range:'1Y';if(STRATS.some(x=>x.id===S.set.acc))S.acc=S.set.acc;S.ranged=true}}else if(!s.metadata.fromCache)setDoc(ud,{name:u.displayName||'',settings:DEF,createdAt:serverTimestamp()});got('u')},bad('u')));
     subs.push(onSnapshot(query(collection(ud,'transactions'),orderBy('createdAt','desc')),s=>{S.tx=s.docs.map(d=>({id:d.id,...d.data()}));got('t')},bad('t')));
-    subs.push(onSnapshot(collection(db,'nav'),s=>{S.nav=s.docs.map(d=>({id:d.id,nav:d.data().nav,bm:d.data().bm})).sort((a,b)=>a.id<b.id?-1:1);got('n')},bad('n')));
+    subs.push(onSnapshot(collection(db,'nav'),s=>{S.navs={};s.docs.forEach(d=>{const i=d.id.indexOf('_'),k=i<0?STRATS[0].id:d.id.slice(0,i);(S.navs[k]??=[]).push({id:d.id.slice(i+1),nav:d.data().nav,bm:d.data().bm})});Object.values(S.navs).forEach(a=>a.sort((a,b)=>a.id<b.id?-1:1));got('n')},bad('n')));
     subs.push(onSnapshot(collection(db,'documents'),s=>{S.docs=s.docs.map(d=>d.data()).sort((a,b)=>(b.date||'')<(a.date||'')?-1:1);render()},()=>{}));
     subs.push(onSnapshot(doc(db,'config','bank'),s=>{S.bank=s.data()?.text||''},()=>{}));
     if(S.admin)subs.push(onSnapshot(query(collectionGroup(db,'transactions'),where('status','==','pending')),s=>{S.pend=s.docs.map(d=>({ref:d.ref,...d.data()}));render()},e=>{S.err='Pending list failed: '+e.message;render()}));
+    if(S.admin)subs.push(onSnapshot(query(collection(db,'users'),where('prefsPending','==',true)),s=>{S.preq=s.docs.map(d=>({ref:d.ref,...d.data()}));S.perr=false;render()},()=>{S.perr=true;render()}));
   }
   render();
 });
 
-function calc(){
-  const done=S.tx.filter(t=>t.status==='completed'&&t.units),ms=t=>t.completedAt?.toMillis?.()??0,f=t=>t.type==='deposit'?1:-1;
-  const units=done.reduce((a,t)=>a+f(t)*t.units,0),last=S.nav.at(-1),value=last?units*last.nav:0;
+function calc(sid=S.acc){
+  const tx=TX(sid),nav=NV(sid),done=tx.filter(t=>t.status==='completed'&&t.units),ms=t=>t.completedAt?.toMillis?.()??0,f=t=>t.type==='deposit'?1:-1;
+  const units=done.reduce((a,t)=>a+f(t)*t.units,0),last=nav.at(-1),value=last?units*last.nav:0;
   const paidAt=t=>done.filter(x=>ms(x)<=t).reduce((a,x)=>a+f(x)*x.amount,0);
   const invested=done.reduce((a,t)=>a+f(t)*t.amount,0);
-  const pw=S.tx.filter(t=>t.status==='pending'&&t.type==='withdrawal').reduce((a,t)=>a+t.amount,0);
+  const pw=tx.filter(t=>t.status==='pending'&&t.type==='withdrawal').reduce((a,t)=>a+t.amount,0);
   const first=Math.min(...done.map(ms));
-  const all=S.nav.map(n=>{const t=Date.parse(n.id),e=t+864e5-1;return{t,e,v:done.filter(x=>ms(x)<=e).reduce((a,x)=>a+f(x)*x.units,0)*n.nav,p:paidAt(e)}}).filter(p=>p.e>=first&&p.v>0);
+  const all=nav.map(n=>{const t=Date.parse(n.id),e=t+864e5-1;return{t,e,v:done.filter(x=>ms(x)<=e).reduce((a,x)=>a+f(x)*x.units,0)*n.nav,p:paidAt(e)}}).filter(p=>p.e>=first&&p.v>0);
   let pts=all.filter(p=>p.t>=Date.now()-DAYS[S.range]*864e5);if(pts.length<2)pts=all.slice(-2);
   let delta=0,pc=0;
   if(pts.length>1){const a=pts[0],b=pts.at(-1);delta=b.v-a.v-(b.p-a.p);pc=a.v?delta/a.v*100:0}
@@ -267,19 +297,19 @@ function calc(){
 
 // Fund performance per unit, independent of any investor's cash flows.
 function monthly(){
-  if(S.nav.length<2)return null;
-  const m={};S.nav.forEach(n=>m[n.id.slice(0,7)]=n.nav);
-  const k=Object.keys(m).sort(),ret={},ye={};let p=S.nav[0].nav;
+  const nav=NV();if(nav.length<2)return null;
+  const m={};nav.forEach(n=>m[n.id.slice(0,7)]=n.nav);
+  const k=Object.keys(m).sort(),ret={},ye={};let p=nav[0].nav;
   k.forEach(x=>{ret[x]=(m[x]/p-1)*100;p=m[x];ye[x.slice(0,4)]=m[x]});
-  const yrs=Object.keys(ye).sort(),ytd={};let pv=S.nav[0].nav;
+  const yrs=Object.keys(ye).sort(),ytd={};let pv=nav[0].nav;
   yrs.forEach(y=>{ytd[y]=(ye[y]/pv-1)*100;pv=ye[y]});
   const v=Object.values(ret);
   return{ret,yrs,ytd,best:Math.max(...v),worst:Math.min(...v),ytdNow:ytd[yrs.at(-1)]}
 }
 function fundSeries(){
-  const n=S.nav,wb=n.filter(x=>x.bm>0),ub=wb.length>1,base=ub?n.filter(x=>x.id>=wb[0].id):n,T=x=>Date.parse(x.id);
+  const n=NV(),wb=n.filter(x=>x.bm>0),ub=wb.length>1,base=ub?n.filter(x=>x.id>=wb[0].id):n,T=x=>Date.parse(x.id);
   const out=[{name:'Kaulto',pts:base.map(x=>({t:T(x),v:(x.nav/base[0].nav-1)*100}))}];
-  if(ub)out.push({name:FUND.benchmark,pts:wb.map(x=>({t:T(x),v:(x.bm/wb[0].bm-1)*100}))});
+  if(ub)out.push({name:strat(S.acc).benchmark||'Benchmark',pts:wb.map(x=>({t:T(x),v:(x.bm/wb[0].bm-1)*100}))});
   return out;
 }
 
@@ -325,41 +355,42 @@ function txRow(t){
     :li(ok,'Confirmed'+(ok&&cd?' '+sd(cd):'')));
   return`<details class="tx" data-k="${k}" ${S.exp.has(k)?'open':''}><summary><span><b>${dep?'Investment':'Redemption'}</b><span class="mut">${day(d)}</span></span><span class="r"><b>${dep?'+':'−'}${money(t.amount)}</b>${ok?'':`<span class="chip ${st}">${LBL[st]}</span>`}</span></summary><ol class="tl">${tl}</ol></details>`;
 }
-const txList=n=>S.tx.slice(0,n||1e9).map(txRow).join('');
+const txList=n=>TX().slice(0,n||1e9).map(txRow).join('');
 const docList=l=>l.length?l.map(d=>`<a class="doc" href="${esc(safe(d.url))}" target="_blank" rel="noopener"><span><b>${esc(d.title)}</b><span class="mut">${esc(d.date?dayU(d.date):'')}</span></span>${svg('out')}</a>`).join(''):'<p class="mut">No documents yet.</p>';
 const skel=()=>`<div class="sk" aria-busy="true" aria-label="Loading"><i style="width:110px;height:14px;margin-top:32px"></i><i style="width:min(280px,70%);height:56px;margin-top:10px"></i><i style="width:190px;height:14px;margin-top:12px"></i><i style="height:300px;margin-top:76px;border-radius:20px"></i><i style="height:130px;margin-top:16px;border-radius:20px"></i></div>`;
 const fold=(k,title,inner)=>`<details class="card fold" data-k="${k}" ${S.exp.has(k)?'open':''}><summary><h2>${title}</h2></summary>${inner}</details>`;
 
 function overview(c){
-  const asof=S.nav.at(-1),letter=S.docs.find(d=>d.type==='Letter'),has=c.pts.length>1;
+  const asof=NV().at(-1),nt=TX().length,letter=S.docs.find(d=>d.type==='Letter'),has=c.pts.length>1;
   return`<div class="hl"><h1>Account value</h1><button class="eye" id="eye" aria-label="${S.set.hide?'Show':'Hide'} amounts" aria-pressed="${!!S.set.hide}">${svg(S.set.hide?'eyeoff':'eye')}</button></div>
 <div class="hero">${big(c.value)}</div>
 <div class="sub">${has?`<span><span class="${cls(c.delta)}">${arr(c.delta)} ${money(Math.abs(c.delta))} (${Math.abs(c.pc).toFixed(2)}%)</span> <span class="mut">${RNG[S.range]}</span></span>`:''}${asof&&c.value?`<span class="mut">Valued ${dayU(asof.id)}</span>`:''}</div>
 <div class="row" style="margin-top:20px"><button class="btn dark" data-d="deposit">Invest</button></div>
-<div class="card">${has?`<div class="lg"><span><i class="key k0"></i>Value</span><span><i class="key k1"></i>Paid in <b>${money(c.invested)}</b></span></div>${lineChart('cv',[{name:'Value',pts:c.pts},{name:'Paid in',step:1,pts:c.pts.map(p=>({t:p.t,v:p.p}))}],v=>money(v),S.set.hide?null:v=>nc.format(v),`Account value over the ${RNG[S.range]}, now ${money(c.value)}, with ${money(c.invested)} paid in. Use arrow keys to read values.`)}<div class="ranges">${Object.keys(DAYS).map(r=>`<button data-r="${r}" aria-pressed="${S.range===r}">${r}</button>`).join('')}</div>`:`<div class="empty">${S.tx.length?'Your value appears here once your investment is confirmed.':'Tap Invest to get started.'}</div>`}</div>
-${S.tx.length?`<div class="card"><h2>Activity</h2>${txList(3)}${S.tx.length>3?'<button class="link" data-v="money">See all</button>':''}</div>`:''}
+<div class="card">${has?`<div class="lg"><span><i class="key k0"></i>Value</span><span><i class="key k1"></i>Paid in <b>${money(c.invested)}</b></span></div>${lineChart('cv',[{name:'Value',pts:c.pts},{name:'Paid in',step:1,pts:c.pts.map(p=>({t:p.t,v:p.p}))}],v=>money(v),S.set.hide?null:v=>nc.format(v),`Account value over the ${RNG[S.range]}, now ${money(c.value)}, with ${money(c.invested)} paid in. Use arrow keys to read values.`)}<div class="ranges">${Object.keys(DAYS).map(r=>`<button data-r="${r}" aria-pressed="${S.range===r}">${r}</button>`).join('')}</div>`:`<div class="empty">${nt?'Your value appears here once your investment is confirmed.':'Tap Invest to get started.'}</div>`}</div>
+${nt?`<div class="card"><h2>Activity</h2>${txList(3)}${nt>3?'<button class="link" data-v="money">See all</button>':''}</div>`:''}
+${prefCard()}
 ${letter?`<div class="card"><h2>Latest letter</h2>${docList([letter])}</div>`:''}`;
 }
 
 function perfView(){
-  const m=monthly(),l=S.nav.at(-1);
+  const m=monthly(),l=NV().at(-1),a=strat(S.acc);
   if(!m)return`<div class="hl"><h1>Fund return</h1></div><div class="card"><div class="empty">Performance appears once two prices are published.</div></div>`;
-  const fp=(l.nav/S.nav[0].nav-1)*100,se=fundSeries(),st=(a,v)=>`<div><span class="mut">${a}</span><b class="${cls(v)}">${apc(v)}</b></div>`;
+  const fp=(l.nav/NV()[0].nav-1)*100,se=fundSeries(),st=(a,v)=>`<div><span class="mut">${a}</span><b class="${cls(v)}">${apc(v)}</b></div>`;
   return`<div class="hl"><h1>Fund return since launch</h1></div>
 <div class="hero">${fp<0?'−':'+'}${Math.abs(fp).toFixed(2)}<small>%</small></div>
 <div class="sub"><span class="mut"><button class="term" data-x="nav">NAV</button> ${l.nav.toFixed(4)} at ${dayU(l.id)}</span></div>
 <div class="card">${se.length>1?`<div class="lg">${se.map((s,i)=>`<span><i class="key k${i}"></i>${esc(s.name)} <b>${pct(s.pts.at(-1).v)}</b></span>`).join('')}</div>`:''}${lineChart('cf',se,pct,v=>(v>0?'+':v<0?'−':'')+Math.abs(v)+'%',`Fund return since ${dayU(se[0].pts[0].t)}: ${pct(se[0].pts.at(-1).v)}${se[1]?`, against ${se[1].name} ${pct(se[1].pts.at(-1).v)}`:''}. Use arrow keys to read values.`)}</div>
 <div class="card stats">${st('This year',m.ytdNow)}${st('Best month',m.best)}${st('Worst month',m.worst)}</div>
 ${fold('mr','Monthly returns',`<div class="tbl"><table><tr><th>Year</th>${MON.map(x=>`<th>${x}</th>`).join('')}<th>Year</th></tr>${m.yrs.map(y=>`<tr><td>${y}</td>${MON.map((_,i)=>{const r=m.ret[y+'-'+String(i+1).padStart(2,'0')];return r==null?'<td></td>':`<td>${r<0?'−':''}${Math.abs(r).toFixed(1)}</td>`}).join('')}<td><b>${m.ytd[y]<0?'−':''}${Math.abs(m.ytd[y]).toFixed(1)}</b></td></tr>`).join('')}</table></div><p class="mut" style="margin:10px 0 0">Per cent, per unit.</p>`)}
-${fold('ff','Fund facts',`<dl class="facts"><div><dt>Strategy</dt><dd>${esc(FUND.strategy)}</dd></div><div><dt>Minimum</dt><dd>${esc(FUND.min)}</dd></div><div><dt><button class="term" data-x="deal">Dealing</button></dt><dd>${esc(FUND.dealing)}</dd></div><div><dt><button class="term" data-x="notice">Notice</button></dt><dd>${esc(FUND.notice)}</dd></div></dl>`)}`;
+${fold('ff','Fund facts',`<dl class="facts"><div><dt>Strategy</dt><dd>${esc(a.about)}</dd></div><div><dt>Minimum</dt><dd>${esc(a.min)}</dd></div><div><dt><button class="term" data-x="deal">Dealing</button></dt><dd>${esc(a.dealing)}</dd></div><div><dt><button class="term" data-x="notice">Notice</button></dt><dd>${esc(a.notice)}</dd></div></dl>`)}`;
 }
 
 function moneyView(c){
   return`<div class="hl"><h1>Available</h1></div><div class="hero">${big(c.avail)}</div>
 <div class="sub">${c.pw?`<span class="mut">${money(c.pw)} redemption pending</span>`:''}</div>
 <div class="row" style="margin-top:20px"><button class="btn dark" data-d="deposit">Invest</button></div>
-<div class="card"><h2>Activity</h2>${S.tx.length?txList()+`<div class="row" style="margin-top:12px"><button class="btn" id="prt">Statement</button><button class="link" id="csv">CSV</button></div>`:'<p class="mut">Nothing yet.</p>'}</div>
-<p class="mut" style="margin:18px 4px 0">Redemptions: <button class="term" data-x="deal">${esc(FUND.dealing.toLowerCase())} dealing</button>, <button class="term" data-x="notice">notice of ${esc(FUND.notice)}</button>. <button class="link" data-d="withdrawal">Request one</button></p>`;
+<div class="card"><h2>Activity</h2>${TX().length?txList()+`<div class="row" style="margin-top:12px"><button class="btn" id="prt">Statement</button><button class="link" id="csv">CSV</button></div>`:'<p class="mut">Nothing yet.</p>'}</div>
+<p class="mut" style="margin:18px 4px 0">Redemptions: <button class="term" data-x="deal">${esc(strat(S.acc).dealing.toLowerCase())} dealing</button>, <button class="term" data-x="notice">notice of ${esc(strat(S.acc).notice)}</button>. <button class="link" data-d="withdrawal">Request one</button></p>`;
 }
 
 function docsView(){
@@ -385,7 +416,7 @@ function render(){
   const note=!navigator.onLine?'Offline. Figures may be out of date.':S.fail?'Some data didn’t load. Check your connection and reload.':'';
   const c=ready?calc():null;
   const body=!ready?skel():v==='overview'?overview(c):v==='perf'?perfView():v==='money'?moneyView(c):v==='docs'?docsView():v==='admin'?adminView():accountView();
-  paint(`<div class="wrap"><header class="top"><span class="logo">K</span><b class="wm">Kaulto</b><nav>${nav}</nav></header>${note?`<p class="note" role="status">${note}</p>`:''}<main>${body}</main><p class="disc">${esc(FUND.disc)}</p></div>`,()=>{
+  paint(`<div class="wrap"><header class="top">${STRATS.length>1?`<button class="sw" id="sw" aria-haspopup="dialog" aria-label="${esc(strat(S.acc).name)} account. Switch account"><span class="logo">K</span><b class="wm">${esc(strat(S.acc).name)}</b>${svg('down')}</button>`:'<span class="logo">K</span><b class="wm">Kaulto</b>'}<nav>${nav}</nav></header>${note?`<p class="note" role="status">${note}</p>`:''}<main>${body}</main><p class="disc">${esc(FUND.disc)}</p></div>`,()=>{
     const all=(s,f)=>app.querySelectorAll(s).forEach(f),ud=doc(db,'users',S.user.uid);
     all('[data-v]',b=>b.onclick=()=>{S.view=b.dataset.v;render();scrollTo(0,0)});
     all('[data-r]',b=>b.onclick=()=>{S.range=b.dataset.r;setDoc(ud,{settings:{range:S.range}},{merge:true});render()});
@@ -395,11 +426,11 @@ function render(){
     bindChart('cv');bindChart('cf');
     const on=(id,f)=>{const e=$(id);if(e)e.onclick=f};
     on('#eye',()=>{S.set={...S.set,hide:!S.set.hide};setDoc(ud,{settings:{hide:S.set.hide}},{merge:true});render()});
-    on('#csv',csv);on('#prt',()=>print());on('#so',()=>signOut(auth));on('#mfa',mfaToggle);
+    on('#sw',accDlg);on('#pf',prefDlg);on('#csv',csv);on('#prt',()=>print());on('#so',()=>signOut(auth));on('#mfa',mfaToggle);
     if(ready&&v==='admin')bindAdmin();
     const sf=$('#sf');if(sf)sf.onchange=()=>{const f=new FormData(sf);theme(f.get('theme'));
       setDoc(ud,{name:f.get('name').trim(),settings:{payout:f.get('payout').trim(),theme:f.get('theme')}},{merge:true})};
-  },(ready?'':'load:')+v);
+  },(ready?'':'load:')+v+':'+S.acc);
 }
 
 function authView(){
@@ -439,44 +470,77 @@ function mfaView(r){
   $('#mv').onsubmit=async e=>{e.preventDefault();const h=r.hints.find(h=>h.factorId===TotpMultiFactorGenerator.FACTOR_ID);try{await r.resolveSignIn(TotpMultiFactorGenerator.assertionForSignIn(h.uid,new FormData(e.target).get('c').trim()))}catch(x){app.querySelector('.err').textContent=mfaMsg(x)}};
 }
 
-function csv(){const r=['Date,Type,Amount,Status',...S.tx.map(t=>[(t.createdAt?.toDate?.()??new Date()).toISOString().slice(0,10),t.type==='deposit'?'investment':'redemption',t.amount,t.status].join(','))].join('\n'),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([r],{type:'text/csv'}));a.download='kaulto-activity.csv';a.click()}
+function csv(){const r=['Date,Account,Type,Amount,Status',...S.tx.map(t=>[(t.createdAt?.toDate?.()??new Date()).toISOString().slice(0,10),strat(sidOf(t)).name,t.type==='deposit'?'investment':'redemption',t.amount,t.status].join(','))].join('\n'),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([r],{type:'text/csv'}));a.download='kaulto-activity.csv';a.click()}
 
 // Statement: built fresh whenever the page is printed or saved as PDF.
 addEventListener('beforeprint',()=>{
-  if(!S.user||S.denied)return;const c=calc(),l=S.nav.at(-1),r=(a,b)=>`<tr><td>${a}</td><td>${b}</td></tr>`;
-  $('#stmt').innerHTML=`<span class="logo">K</span><h1>Statement</h1><p>${esc(S.name||S.user.email||'')} · ${day(new Date())}</p>
+  if(!S.user||S.denied)return;const c=calc(),l=NV().at(-1),r=(a,b)=>`<tr><td>${a}</td><td>${b}</td></tr>`;
+  $('#stmt').innerHTML=`<span class="logo">K</span><h1>Statement</h1><p>${esc(S.name||S.user.email||'')} · ${STRATS.length>1?esc(strat(S.acc).name)+' · ':''}${day(new Date())}</p>
 <table>${r('Account value',fmt(c.value))}${l?r('Valued',dayU(l.id)+' at '+l.nav.toFixed(4)+' per unit'):''}${r('Units',c.units.toLocaleString('en-GB',{maximumFractionDigits:4}))}${r('Paid in',fmt(c.invested))}${r('Gain',(c.ret<0?'−':'+')+fmt(Math.abs(c.ret)))}</table>
-<table><tr><th>Date</th><th>Type</th><th>Status</th><th>Units</th><th>Amount</th></tr>${S.tx.map(t=>`<tr><td>${day(t.createdAt?.toDate?.()??new Date())}</td><td>${t.type==='deposit'?'Investment':'Redemption'}</td><td>${LBL[t.status]||''}</td><td>${t.units?t.units.toLocaleString('en-GB',{maximumFractionDigits:2}):''}</td><td>${t.type==='deposit'?'+':'−'}${fmt(t.amount)}</td></tr>`).join('')}</table>
+<table><tr><th>Date</th><th>Type</th><th>Status</th><th>Units</th><th>Amount</th></tr>${TX().map(t=>`<tr><td>${day(t.createdAt?.toDate?.()??new Date())}</td><td>${t.type==='deposit'?'Investment':'Redemption'}</td><td>${LBL[t.status]||''}</td><td>${t.units?t.units.toLocaleString('en-GB',{maximumFractionDigits:2}):''}</td><td>${t.type==='deposit'?'+':'−'}${fmt(t.amount)}</td></tr>`).join('')}</table>
 <p class="f">${esc(FUND.disc)}</p>`;
 });
 
 function adminView(){
-  const px=S.pend.map((t,i)=>`<div class="line" style="flex-wrap:wrap"><span><b>${esc(t.name||t.email||'')}</b><br><span class="mut">${t.type==='deposit'?'Investment':'Redemption'} ${fmt(t.amount)}</span></span><span class="row" style="flex-wrap:nowrap"><button class="btn dark" data-ok="${i}">Confirm</button><button class="btn" data-no="${i}">Decline</button></span></div>`).join('')||'<p class="mut">Nothing pending.</p>',l=S.nav.at(-1),td=new Date().toISOString().slice(0,10);
+  const multi=STRATS.length>1,l=NV().at(-1),td=new Date().toISOString().slice(0,10);
+  const px=S.pend.map((t,i)=>`<div class="line" style="flex-wrap:wrap"><span><b>${esc(t.name||t.email||'')}</b><br><span class="mut">${t.type==='deposit'?'Investment':'Redemption'} ${fmt(t.amount)}${multi?(t.type==='deposit'?' in ':' from ')+esc(strat(sidOf(t)).name):''}</span></span><span class="row" style="flex-wrap:nowrap"><button class="btn dark" data-ok="${i}">Confirm</button><button class="btn" data-no="${i}">Decline</button></span></div>`).join('')||'<p class="mut">Nothing pending.</p>';
+  const pq=S.preq.flatMap((u,i)=>STRATS.filter(x=>u.prefs?.[x.id]?.status==='requested').map(x=>{const v=u.prefs[x.id].v||{},d=x.prefs.map(f=>{const y=v[f.k];return Array.isArray(y)?(y.length?f.label+': '+y.join(', '):''):y&&y!==f.opts?.at(-1)?f.label+': '+y:''}).filter(Boolean).join('. ')||'Back to standard';
+    return`<div class="line" style="flex-wrap:wrap"><span><b>${esc(u.name||u.email||'')}</b><br><span class="mut">${esc(x.name)}. ${esc(d)}</span></span><button class="btn" data-pa="${i}" data-ps="${x.id}">Mark applied</button></div>`})).join('');
   return`<div class="hl"><h1>Admin</h1></div><div class="card"><h2>Requests</h2><p class="err">${esc(S.err)}</p>${px}</div>
-<form class="card" id="nf"><h2>Publish price</h2><label>Date<input type="date" name="d" value="${td}" required></label><label>Price per unit<input name="p" type="number" step="0.0001" min="0.0001" inputmode="decimal" required></label><label>${esc(FUND.benchmark)} level (optional)<input name="b" type="number" step="any" min="0" inputmode="decimal"></label><div class="row" style="margin-top:16px"><button class="btn dark">Save</button><span class="mut" id="nm">${l?'Latest: '+l.nav+' on '+dayU(l.id):''}</span></div></form>
+${STRATS.some(x=>x.prefs?.length)?`<div class="card"><h2>Preference requests</h2>${S.perr?'<p class="mut">Needs a Firestore rule that lets admins read investor profiles.</p>':pq||'<p class="mut">Nothing pending.</p>'}</div>`:''}
+<form class="card" id="nf"><h2>Publish price</h2>${multi?`<label>Account<select name="s">${STRATS.map(x=>`<option value="${x.id}" ${x.id===S.acc?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label>`:''}<label>Date<input type="date" name="d" value="${td}" required></label><label>Price per unit<input name="p" type="number" step="0.0001" min="0.0001" inputmode="decimal" required></label><label>Benchmark level (optional)<input name="b" type="number" step="any" min="0" inputmode="decimal"></label><div class="row" style="margin-top:16px"><button class="btn dark">Save</button><span class="mut" id="nm">${l?(multi?esc(strat(S.acc).name)+' latest: ':'Latest: ')+l.nav+' on '+dayU(l.id):''}</span></div></form>
 ${fold('ad','Add a document',`<form id="df"><label>Title<input name="t" required></label><label>Type<select name="y">${DOCT.map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select></label><label>Link<input name="u" type="url" placeholder="https://" required></label><label>Date<input type="date" name="d" value="${td}"></label><div class="row" style="margin-top:16px"><button class="btn dark">Publish</button><span class="mut" id="dm"></span></div></form>`)}
 ${fold('ai','Approve an investor',`<form id="af2"><label>Google account email<input name="e" type="email" required></label><div class="row" style="margin-top:16px"><button class="btn dark">Approve</button><span class="mut" id="am"></span></div></form>`)}
 ${fold('ab','Bank details for investments',`<form id="bf"><label>Details<input name="b" value="${esc(S.bank)}" placeholder="Name, sort code, account number"></label><div class="row" style="margin-top:16px"><button class="btn dark">Save</button><span class="mut" id="bm"></span></div></form>`)}`;
 }
 function bindAdmin(){
-  const l=S.nav.at(-1),act=(i,ok)=>{const t=S.pend[i];if(!ok)return updateDoc(t.ref,{status:'rejected'});if(!l){S.err='Publish a price first.';return render()}S.err='';return updateDoc(t.ref,{status:'completed',units:Math.round(t.amount/l.nav*1e6)/1e6,completedAt:serverTimestamp()})};
+  const act=(i,ok)=>{const t=S.pend[i],l=NV(sidOf(t)).at(-1);if(!ok)return updateDoc(t.ref,{status:'rejected'});if(!l){S.err='Publish a price for '+strat(sidOf(t)).name+' first.';return render()}S.err='';return updateDoc(t.ref,{status:'completed',units:Math.round(t.amount/l.nav*1e6)/1e6,completedAt:serverTimestamp()})};
   app.querySelectorAll('[data-ok]').forEach(b=>b.onclick=()=>act(+b.dataset.ok,1));
   app.querySelectorAll('[data-no]').forEach(b=>b.onclick=()=>act(+b.dataset.no,0));
+  app.querySelectorAll('[data-pa]').forEach(b=>b.onclick=()=>{const u=S.preq[+b.dataset.pa],sid=b.dataset.ps;setDoc(u.ref,{prefs:{[sid]:{status:'applied'}},prefsPending:STRATS.some(x=>x.id!==sid&&u.prefs?.[x.id]?.status==='requested')},{merge:true})});
   const sub=(id,f)=>{const e=$(id);if(e)e.onsubmit=async ev=>{ev.preventDefault();await f(new FormData(ev.target),ev.target)}};
-  sub('#nf',async(f,el)=>{const b=parseFloat(f.get('b'));await setDoc(doc(db,'nav',f.get('d')),b>0?{nav:parseFloat(f.get('p')),bm:b}:{nav:parseFloat(f.get('p'))},{merge:true});$('#nm').textContent='Saved.';el.p.value='';el.b.value=''});
+  sub('#nf',async(f,el)=>{const b=parseFloat(f.get('b')),sid=f.get('s')||STRATS[0].id;await setDoc(doc(db,'nav',(sid===STRATS[0].id?'':sid+'_')+f.get('d')),b>0?{nav:parseFloat(f.get('p')),bm:b}:{nav:parseFloat(f.get('p'))},{merge:true});$('#nm').textContent='Saved.';el.p.value='';el.b.value=''});
   sub('#df',async(f,el)=>{await addDoc(collection(db,'documents'),{title:f.get('t').trim(),type:f.get('y'),url:f.get('u').trim(),date:f.get('d'),createdAt:serverTimestamp()});$('#dm').textContent='Published.';el.reset()});
   sub('#af2',async(f,el)=>{const m=f.get('e').trim().toLowerCase();await setDoc(doc(db,'allowed',m),{addedAt:serverTimestamp()});$('#am').textContent='Approved.';el.reset()});
   sub('#bf',async f=>{await setDoc(doc(db,'config','bank'),{text:f.get('b').trim()});$('#bm').textContent='Saved.'});
 }
 
+// Accounts: one per strategy, switched from the header.
+function accDlg(){
+  const vals=STRATS.map(x=>calc(x.id).value);
+  dlg.innerHTML=`<div><p class="mut c" style="margin:0">Total</p><div class="amt c">${money(vals.reduce((a,b)=>a+b,0))}</div><div class="ag">${STRATS.map((x,i)=>`<button class="ac" data-a="${x.id}" aria-pressed="${x.id===S.acc}"><b>${esc(x.name)}</b><span class="mut">${esc(x.about)}</span><span class="v">${money(vals[i])}</span></button>`).join('')}</div><div class="row"><button class="btn" id="cx">Close</button></div></div>`;
+  $('#cx').onclick=()=>dlg.close();
+  dlg.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{S.acc=b.dataset.a;setDoc(doc(db,'users',S.user.uid),{settings:{acc:S.acc}},{merge:true});dlg.close();render();scrollTo(0,0)});
+  dlg.showModal();
+}
+
+// Preferences: what an investor asks Kaulto to tailor in an account. Saved as a request for Kaulto to review.
+const prefVal=(f,v)=>f.t==='multi'?(v[f.k]||[]):f.t==='one'?(v[f.k]||f.opts.at(-1)):(v[f.k]||'');
+const prefN=sid=>{const v=S.prefs?.[sid]?.v||{};return strat(sid).prefs.filter(f=>{const y=prefVal(f,v);return f.t==='multi'?y.length:f.t==='one'?y!==f.opts.at(-1):y}).length};
+function prefCard(){
+  const a=strat(S.acc);if(!a.prefs?.length)return'';const n=prefN(S.acc);
+  return`<div class="card"><div class="line" style="padding:0"><span><b>Your preferences</b><br><span class="mut">${n?n+' set':'Standard'}</span>${S.prefs?.[S.acc]?.status==='requested'?' <span class="chip pending">In review</span>':''}</span><button class="btn" id="pf">${n?'Edit':'Customise'}</button></div></div>`;
+}
+function prefDlg(){
+  const a=strat(S.acc),v=S.prefs?.[S.acc]?.v||{};
+  dlg.innerHTML=`<form id="pfm"><h2>${esc(a.name)} preferences</h2>${a.prefs.map(f=>{const y=prefVal(f,v);return f.t==='text'?`<label style="margin-top:16px">${esc(f.label)}<input name="${f.k}" value="${esc(y)}" placeholder="${esc(f.ph||'')}"></label>`:`<fieldset><legend>${esc(f.label)}</legend><div class="pills">${f.opts.map(o=>`<label class="pill"><input type="${f.t==='multi'?'checkbox':'radio'}" name="${f.k}" value="${esc(o)}" ${(f.t==='multi'?y.includes(o):y===o)?'checked':''}><span>${esc(o)}</span></label>`).join('')}</div></fieldset>`}).join('')}<p class="mut" style="margin-top:16px">Kaulto reviews changes before they apply.</p><p class="err" role="alert"></p><div class="row"><button type="button" class="btn" id="cx">Cancel</button><button class="btn dark">Save</button></div></form>`;
+  $('#cx').onclick=()=>dlg.close();
+  $('#pfm').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.target),nv={},old={};
+    a.prefs.forEach(f=>{nv[f.k]=f.t==='multi'?fd.getAll(f.k):(fd.get(f.k)||'').trim();old[f.k]=prefVal(f,v)});
+    if(JSON.stringify(nv)===JSON.stringify(old))return dlg.close();
+    try{await setDoc(doc(db,'users',S.user.uid),{prefs:{[S.acc]:{v:nv,status:'requested',at:serverTimestamp()}},prefsPending:true,email:S.user.email||''},{merge:true});dlg.close()}
+    catch{dlg.querySelector('.err').textContent='That didn’t save. Check your connection and try again.'}};
+  dlg.showModal();
+}
+
 function openDlg(type){
-  const dep=type==='deposit',c=calc(),ref='KAULTO-'+S.user.uid.slice(0,6).toUpperCase(),max=Math.max(0,c.avail),W=dep?'Invest':'Redeem';
+  const dep=type==='deposit',c=calc(),ref='KAULTO-'+S.user.uid.slice(0,6).toUpperCase(),max=Math.max(0,c.avail),W=dep?'Invest':'Redeem',st=strat(S.acc);
   let a=0;
   const row=(t,l)=>`<div class="line"><span><span class="mut">${l}</span><br><b>${esc(t)}</b></span><button type="button" class="link" data-c="${esc(t)}">Copy</button></div>`;
   const det=()=>dep?(S.bank?row(S.bank,'Send to'):'<p class="err">Bank details aren’t set up yet. Contact Kaulto.</p>')+row(ref,'Reference'):row(S.set.payout,'Paid to');
   const wire=()=>{dlg.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{navigator.clipboard?.writeText(b.dataset.c);b.textContent='Copied'});const x=$('#cx');if(x)x.onclick=()=>dlg.close()};
   const step1=()=>{
-    dlg.innerHTML=`<form id="mf"><h2>${W}</h2><label>Amount (${FUND.currency})<input name="a" type="number" min="1" step="0.01" inputmode="decimal" value="${a||''}" required autofocus></label><p class="mut">${dep?`Minimum ${esc(FUND.min)}`:`${fmt(max)} available <button type="button" class="link" id="all">Use all</button>`}</p><p class="err" role="alert"></p><div class="row"><button type="button" class="btn" id="cx">Cancel</button><button class="btn dark">Continue</button></div></form>`;wire();
+    dlg.innerHTML=`<form id="mf"><h2>${W}${STRATS.length>1?(dep?' in ':' from ')+esc(st.name):''}</h2><label>Amount (${FUND.currency})<input name="a" type="number" min="1" step="0.01" inputmode="decimal" value="${a||''}" required autofocus></label><p class="mut">${dep?`Minimum ${esc(st.min)}`:`${fmt(max)} available <button type="button" class="link" id="all">Use all</button>`}</p><p class="err" role="alert"></p><div class="row"><button type="button" class="btn" id="cx">Cancel</button><button class="btn dark">Continue</button></div></form>`;wire();
     if(!dep)$('#all').onclick=()=>{dlg.querySelector('[name=a]').value=max.toFixed(2)};
     $('#mf').onsubmit=e=>{e.preventDefault();a=Math.round(parseFloat(new FormData(e.target).get('a'))*100)/100;const er=dlg.querySelector('.err');
       if(!(a>0))return er.textContent='Enter an amount above zero.';
@@ -485,9 +549,9 @@ function openDlg(type){
       step2()};
   };
   const step2=()=>{
-    dlg.innerHTML=`<form id="mf"><h2>${W}</h2><div class="amt">${fmt(a)}</div>${det()}<p class="mut">${dep?'Send this by bank transfer. We confirm when it arrives.':`Paid on the next dealing day after the notice period (${esc(FUND.notice)}), once Kaulto confirms.`}</p>${dep?'':'<label><input type="checkbox" required>I understand this is not instant.</label>'}<p class="err" role="alert"></p><div class="row"><button type="button" class="btn" id="bk">Back</button><button class="btn dark">${W} ${fmt(a)}</button></div></form>`;wire();$('#bk').onclick=step1;
+    dlg.innerHTML=`<form id="mf"><h2>${W}</h2><div class="amt">${fmt(a)}</div>${det()}<p class="mut">${dep?'Send this by bank transfer. We confirm when it arrives.':`Paid on the next dealing day after the notice period (${esc(st.notice)}), once Kaulto confirms.`}</p>${dep?'':'<label><input type="checkbox" required>I understand this is not instant.</label>'}<p class="err" role="alert"></p><div class="row"><button type="button" class="btn" id="bk">Back</button><button class="btn dark">${W} ${fmt(a)}</button></div></form>`;wire();$('#bk').onclick=step1;
     $('#mf').onsubmit=async e=>{e.preventDefault();
-      try{await addDoc(collection(db,'users',S.user.uid,'transactions'),{type,amount:a,status:'pending',createdAt:serverTimestamp(),name:S.name,email:S.user.email});step3()}
+      try{await addDoc(collection(db,'users',S.user.uid,'transactions'),{type,amount:a,status:'pending',strategy:S.acc,createdAt:serverTimestamp(),name:S.name,email:S.user.email});step3()}
       catch{dlg.querySelector('.err').textContent='That didn’t go through. Check your connection and try again.'}};
   };
   const step3=()=>{
